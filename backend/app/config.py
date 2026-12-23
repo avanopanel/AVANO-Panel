@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 30
     cors_origins: str = "http://localhost:5173"
+    marznet_bot_token: str = ""
+    netplus_bot_token: str = ""
+    marznet_webhook_secret: str = ""
+    netplus_webhook_secret: str = ""
 
     model_config = SettingsConfigDict(env_prefix="AVANO_", env_file=".env", extra="ignore")
 
