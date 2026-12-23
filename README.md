@@ -1,80 +1,90 @@
 # AVANO Panel
 
-**A custom, multi-node management platform for Xray.**
+**A custom, multi-brand Xray management platform.**
 
-AVANO is an independently developed Xray management panel. It is designed around a central control plane, authenticated node agents, role-based administration, and isolated service brands.
+AVANO is independently developed. It is not a PasarGuard fork. The repository is under active development; the current branch is `develop` and the product is not production-ready.
 
-> Project status: Initial architecture and repository bootstrap. Not production-ready.
+## Current implementation
 
-## Product scope
+- React + TypeScript admin interface with Persian RTL login and resource screens.
+- FastAPI control-plane API with JWT administrator authentication.
+- Argon2 password hashing and a bootstrap command for the first super administrator.
+- PostgreSQL-oriented SQLAlchemy data model and Alembic migrations.
+- Brand-scoped management for MarzNet and NetPlus.
+- Initial APIs for brands, nodes, inbounds, plans, clients, and subscriptions.
+- Store product and order lifecycle: review, approval, pending payment, manual payment confirmation, and fulfillment.
+- Audit events for key create and state-transition operations.
+- Docker Compose for API + PostgreSQL.
+- GitHub Actions for backend tests, frontend build, and migration checks.
 
-- Xray protocol family: VLESS, VMess, Trojan, and Shadowsocks (implementation and compatibility to be validated against the selected Xray version).
-- Multi-node management through an authenticated node agent.
-- Inbounds, clients, expiry, traffic accounting, and subscription lifecycle.
-- Separate brand contexts for **MarzNet** and **NetPlus**.
-- Telegram bot integration for both brands.
-- Admin roles, audit trail, and operational visibility.
-- Persian (RTL) and English interfaces.
+## Not implemented yet
 
-WireGuard, non-Xray core management, payment-provider integrations, and automated production deployment are outside the initial milestone unless explicitly added to the roadmap.
+The following must not be treated as operational capabilities yet:
+- Xray configuration generation, application, rollback, and live traffic synchronization.
+- Production Node Agent enrollment, authenticated heartbeat, command queue, and reconciliation.
+- Automatic subscription URL generation, signing, expiry enforcement, and client delivery.
+- Live payment-provider integration and signed webhook verification.
+- Telegram bot workflows for MarzNet and NetPlus.
+- Full admin user/role management UI, complete CRUD, advanced filtering, exports, and analytics.
+- Production deployment hardening, monitoring, backup/restore drills, and security review.
 
 ## Architecture
 
-| Component | Initial technology | Responsibility |
+| Component | Technology | Status |
 |---|---|---|
-| Web frontend | React, TypeScript, Tailwind CSS | Admin dashboard and user interface |
-| Control-plane API | Python, FastAPI | Authentication, business rules, REST API |
-| Database | PostgreSQL, SQLAlchemy, Alembic | Durable application and accounting data |
-| Node agent | Python (initial implementation) | Authenticated control and telemetry bridge to Xray |
-| Runtime | Docker Compose | Repeatable development and deployment |
+| Frontend | React, TypeScript, Vite | Initial authenticated UI |
+| Control plane | FastAPI | Initial APIs implemented |
+| Database | PostgreSQL, SQLAlchemy, Alembic | Initial schema and migrations |
+| Node agent | Planned Python service | Not implemented |
+| Xray integration | Xray local API/gRPC | Not implemented |
+| Telegram | MarzNet + NetPlus adapters | Not implemented |
+| Runtime | Docker Compose | API + database baseline |
 
-The control plane must not expose an unauthenticated Xray management API to the public internet. Node communication must use authenticated, encrypted transport. Configuration changes must be persisted and reconciled so they survive service restarts.
+## Local backend
 
-## Repository layout
+See [backend setup](backend/README.md). The initial local development setup uses Python 3.12+ and SQLite; production mode requires PostgreSQL and a unique JWT secret.
 
-```text
-backend/          FastAPI application, domain services, migrations and tests
-frontend/         React + TypeScript application
-node-agent/       Per-node agent and Xray integration
-telegram/         MarzNet and NetPlus bot integration boundaries
-infrastructure/   Local containers and deployment templates
-docs/             Architecture, security and development documentation
-.github/          CI workflows and repository templates
-```
+## Docker Compose
 
-## Multi-brand model
+1. Copy `.env.example` to `.env`.
+2. Replace the example PostgreSQL password and JWT secret with strong unique values.
+3. Set `AVANO_CORS_ORIGINS` to the exact frontend origin.
+4. Run `docker compose up -d --build`.
+5. Check `http://127.0.0.1:8000/health` and `/ready`.
+6. Create the first super-admin using the command in [deployment documentation](docs/DEPLOYMENT.md).
 
-A single control plane serves multiple brands. Every brand-owned resource (plans, customers, orders, subscriptions, bot configuration, and relevant audit events) must be scoped by `brand_id`. Authorization checks must enforce that scope server-side; frontend filtering alone is not a security boundary.
+The API is bound to host loopback by default. Put it behind a TLS reverse proxy before remote access. Do not expose PostgreSQL publicly.
 
-Initial brand identifiers:
-- `marznet`
-- `netplus`
+## Security
 
-## Development principles
+Never commit `.env`, bot tokens, node credentials, private keys, payment secrets, or subscription signing keys. The browser is untrusted; authorization and brand isolation must be enforced server-side. The Xray management interface must remain private to the node.
 
-1. Build incrementally; keep changes reviewable.
-2. Keep secrets out of Git. Use environment variables and an untracked local `.env`.
-3. Validate input at API boundaries and enforce authorization in backend services.
-4. Add migrations for schema changes; do not rely on manual production database edits.
-5. Test protocol and node behavior against the exact supported Xray release.
-6. Do not claim production readiness until security, recovery, load, and integration tests pass.
+See [security baseline](docs/SECURITY.md), [architecture](docs/ARCHITECTURE.md), [API reference](docs/API.md), and [store workflow](docs/STORE.md).
 
-## Local development
+## Development workflow
 
-The initial scaffold and exact setup commands will be documented as each component is introduced. Never put real bot tokens, database passwords, node credentials, private keys, or subscription signing secrets in this repository.
+- `main`: stable releases only.
+- `develop`: integration branch.
+- Use feature branches for substantial modules.
+- Require CI and review before merging to `main`.
+- Pin and test the exact Xray release before claiming protocol compatibility.
 
 ## Roadmap
 
-- [x] Create repository and define initial product boundaries
-- [ ] Establish architecture decisions and threat model
-- [ ] Bootstrap backend, configuration, health endpoint, and tests
-- [ ] Define database schema and migrations
-- [ ] Implement node-agent enrollment and authenticated communication
-- [ ] Implement Xray integration and configuration reconciliation
-- [ ] Bootstrap frontend and authentication
-- [ ] Add brand isolation and Telegram integrations
-- [ ] Add CI, deployment hardening, backups, and operational documentation
+- [x] Repository bootstrap and architecture baseline
+- [x] JWT admin authentication and initial brand-scoped API
+- [x] Initial node, inbound, plan, client, and subscription data APIs
+- [x] Store order review/payment/fulfillment state machine (manual payment verification)
+- [x] Authenticated frontend baseline
+- [x] Docker Compose and initial Alembic migration foundation
+- [ ] Admin user/role management and complete CRUD
+- [ ] Node Agent protocol, enrollment, and secure heartbeat
+- [ ] Xray configuration compiler and reconciliation engine
+- [ ] Subscription generation and delivery
+- [ ] Payment provider adapters and webhook verification
+- [ ] Telegram integrations for both brands
+- [ ] Monitoring, backup/restore, hardening, and production acceptance tests
 
 ## License
 
-No license has been selected yet. All rights are reserved by default until a license is added explicitly.
+No license has been selected. All rights are reserved by default until a license is explicitly added.
