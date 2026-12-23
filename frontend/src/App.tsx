@@ -7,7 +7,7 @@ import {
 type Admin = { id: string; email: string; full_name: string; role: string; brand_id: string | null };
 type Brand = { id: string; slug: string; name: string };
 type Row = Record<string, unknown>;
-type Tab = "dashboard" | "brands" | "nodes" | "plans" | "clients" | "subscriptions" | "inbounds" | "storeProducts" | "storeOrders" | "admins";
+type Tab = "dashboard" | "brands" | "nodes" | "plans" | "clients" | "subscriptions" | "inbounds" | "storeProducts" | "storeOrders" | "admins" | "auditLogs";
 
 const API = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "") + "/api/v1";
 const navigation: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -21,6 +21,7 @@ const navigation: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "storeProducts", label: "محصولات فروشگاه", icon: Boxes },
   { id: "storeOrders", label: "سفارش‌های فروشگاه", icon: Wallet },
   { id: "admins", label: "مدیران سامانه", icon: ShieldCheck },
+  { id: "auditLogs", label: "گزارش فعالیت", icon: Activity },
 ];
 
 const resource: Record<Exclude<Tab, "dashboard">, { endpoint: string; title: string; columns: [string, string][]; fields: { name: string; label: string; type?: string; required?: boolean }[] }> = {
@@ -33,6 +34,7 @@ const resource: Record<Exclude<Tab, "dashboard">, { endpoint: string; title: str
   storeProducts: { endpoint: "store/products", title: "محصولات فروشگاه", columns: [["name", "محصول"], ["code", "کد"], ["price_minor", "قیمت خرد"], ["currency", "ارز"], ["delivery_type", "تحویل"]], fields: [{ name: "code", label: "کد محصول", required: true }, { name: "name", label: "نام محصول", required: true }, { name: "description", label: "توضیحات" }, { name: "price_minor", label: "قیمت خرد", type: "number", required: true }, { name: "currency", label: "ارز", required: true }, { name: "delivery_type", label: "نوع تحویل (manual/subscription)", required: true }] },
   storeOrders: { endpoint: "store/orders", title: "سفارش‌های فروشگاه", columns: [["id", "شناسه سفارش"], ["client_id", "کاربر"], ["product_id", "محصول"], ["quantity", "تعداد"], ["total_minor", "مبلغ خرد"], ["status", "وضعیت"]], fields: [{ name: "client_id", label: "Client ID", required: true }, { name: "product_id", label: "Product ID", required: true }, { name: "quantity", label: "تعداد", type: "number", required: true }] },
   admins: { endpoint: "admins", title: "مدیریت مدیران", columns: [["full_name", "نام مدیر"], ["email", "ایمیل"], ["role", "نقش"], ["brand_id", "شناسه برند"], ["is_active", "وضعیت"]], fields: [{ name: "email", label: "ایمیل", type: "email", required: true }, { name: "full_name", label: "نام کامل", required: true }, { name: "password", label: "گذرواژه (حداقل ۱۴ کاراکتر)", type: "password", required: true }, { name: "role", label: "نقش (brand_admin/support)", required: true }] },
+  auditLogs: { endpoint: "audit-logs", title: "گزارش فعالیت مدیران", columns: [["created_at", "زمان"], ["action", "عملیات"], ["resource_type", "نوع منبع"], ["resource_id", "شناسه منبع"], ["actor_id", "مدیر"]], fields: [] },
 };
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
@@ -179,7 +181,7 @@ function App() {
     <section className="main-area">
       <header className="topbar"><div className="breadcrumb">AVANO <span>/</span> {navigation.find(n => n.id === tab)?.label}</div><div className="top-actions"><span className="environment"><i /> اتصال API</span><button className="language-button"><Globe2 size={16} /> فارسی</button><div className="avatar small">{admin.full_name.slice(0, 2)}</div></div></header>
       <div className="page-content">
-        <div className="page-heading"><div><div className="eyebrow">CONTROL PLANE <span>•</span> LIVE API</div><h1>{tab === "dashboard" ? "داشبورد مدیریت" : resource[tab].title}</h1><p>مدیریت متمرکز زیرساخت AVANO و سرویس‌های متصل</p></div><div className="heading-actions"><button className="secondary-button" onClick={() => void load()}><RefreshCw size={15} /> بروزرسانی</button>{tab !== "dashboard" && <button className="primary-button" onClick={openForm}><Plus size={16} /> ثبت مورد جدید</button>}</div></div>
+        <div className="page-heading"><div><div className="eyebrow">CONTROL PLANE <span>•</span> LIVE API</div><h1>{tab === "dashboard" ? "داشبورد مدیریت" : resource[tab].title}</h1><p>مدیریت متمرکز زیرساخت AVANO و سرویس‌های متصل</p></div><div className="heading-actions"><button className="secondary-button" onClick={() => void load()}><RefreshCw size={15} /> بروزرسانی</button>{tab !== "dashboard" && tab !== "auditLogs" && <button className="primary-button" onClick={openForm}><Plus size={16} /> ثبت مورد جدید</button>}</div></div>
         {error && <div className="form-error page-error">{error}</div>}
         {tab === "dashboard" ? <>
           <div className="notice"><div className="notice-icon"><ShieldCheck size={19} /></div><div><strong>اتصال به API برقرار است</strong><p>آمار زیر از API دریافت می‌شود. وضعیت آنلاین نودها تا زمان پیاده‌سازی Node Agent قابل تأیید نیست.</p></div><span className="notice-tag">AUTHENTICATED</span></div>
