@@ -7,7 +7,7 @@ import {
 type Admin = { id: string; email: string; full_name: string; role: string; brand_id: string | null };
 type Brand = { id: string; slug: string; name: string };
 type Row = Record<string, unknown>;
-type Tab = "dashboard" | "brands" | "nodes" | "plans" | "clients" | "subscriptions";
+type Tab = "dashboard" | "brands" | "nodes" | "plans" | "clients" | "subscriptions" | "inbounds" | "storeProducts" | "storeOrders";
 
 const API = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "") + "/api/v1";
 const navigation: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -17,6 +17,9 @@ const navigation: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "plans", label: "پلن‌ها", icon: Wallet },
   { id: "clients", label: "کاربران", icon: Users },
   { id: "subscriptions", label: "اشتراک‌ها", icon: Activity },
+  { id: "inbounds", label: "این‌باندها", icon: RadioTower },
+  { id: "storeProducts", label: "محصولات فروشگاه", icon: Boxes },
+  { id: "storeOrders", label: "سفارش‌های فروشگاه", icon: Wallet },
 ];
 
 const resource: Record<Exclude<Tab, "dashboard">, { endpoint: string; title: string; columns: [string, string][]; fields: { name: string; label: string; type?: string; required?: boolean }[] }> = {
@@ -25,6 +28,9 @@ const resource: Record<Exclude<Tab, "dashboard">, { endpoint: string; title: str
   plans: { endpoint: "plans", title: "مدیریت پلن‌ها", columns: [["name", "نام پلن"], ["code", "کد"], ["duration_days", "مدت (روز)"], ["traffic_limit_bytes", "حجم (Byte)"], ["price_minor", "قیمت (واحد خرد)"], ["currency", "ارز"]], fields: [{ name: "code", label: "کد پلن", required: true }, { name: "name", label: "نام پلن", required: true }, { name: "duration_days", label: "مدت به روز", type: "number", required: true }, { name: "traffic_limit_bytes", label: "حجم به Byte", type: "number", required: true }, { name: "price_minor", label: "قیمت به واحد خرد", type: "number", required: true }, { name: "currency", label: "ارز (مثلاً EUR)", required: true }] },
   clients: { endpoint: "clients", title: "مدیریت کاربران", columns: [["display_name", "نام"], ["email", "ایمیل"], ["telegram_id", "شناسه تلگرام"], ["is_active", "وضعیت"]], fields: [{ name: "display_name", label: "نام کاربر", required: true }, { name: "email", label: "ایمیل", type: "email", required: true }, { name: "telegram_id", label: "Telegram ID (اختیاری)" }] },
   subscriptions: { endpoint: "subscriptions", title: "مدیریت اشتراک‌ها", columns: [["client_id", "شناسه کاربر"], ["plan_id", "شناسه پلن"], ["status", "وضعیت"], ["expires_at", "تاریخ انقضا"], ["used_bytes", "مصرف (Byte)"]], fields: [{ name: "client_id", label: "Client ID", required: true }, { name: "plan_id", label: "Plan ID", required: true }] },
+  inbounds: { endpoint: "inbounds", title: "مدیریت این‌باندها", columns: [["name", "نام"], ["tag", "Tag"], ["protocol", "پروتکل"], ["listen_port", "پورت"], ["network", "Network"], ["security", "Security"]], fields: [{ name: "node_id", label: "Node ID", required: true }, { name: "tag", label: "Inbound Tag", required: true }, { name: "protocol", label: "پروتکل (vless/vmess/trojan/shadowsocks)", required: true }, { name: "listen_port", label: "پورت", type: "number", required: true }, { name: "network", label: "Network", required: true }, { name: "security", label: "Security", required: true }] },
+  storeProducts: { endpoint: "store/products", title: "محصولات فروشگاه", columns: [["name", "محصول"], ["code", "کد"], ["price_minor", "قیمت خرد"], ["currency", "ارز"], ["delivery_type", "تحویل"]], fields: [{ name: "code", label: "کد محصول", required: true }, { name: "name", label: "نام محصول", required: true }, { name: "description", label: "توضیحات" }, { name: "price_minor", label: "قیمت خرد", type: "number", required: true }, { name: "currency", label: "ارز", required: true }, { name: "delivery_type", label: "نوع تحویل (manual/subscription)", required: true }] },
+  storeOrders: { endpoint: "store/orders", title: "سفارش‌های فروشگاه", columns: [["id", "شناسه سفارش"], ["client_id", "کاربر"], ["product_id", "محصول"], ["quantity", "تعداد"], ["total_minor", "مبلغ خرد"], ["status", "وضعیت"]], fields: [{ name: "client_id", label: "Client ID", required: true }, { name: "product_id", label: "Product ID", required: true }, { name: "quantity", label: "تعداد", type: "number", required: true }] },
 };
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
@@ -124,6 +130,20 @@ function App() {
     for (const field of fields) initial[field.name] = "";
     setForm(initial); setFormOpen(true);
   }
+  async function runOrderAction(row: Row, action: "approve" | "pay" | "fulfill") {
+    const id = String(row.id || "");
+    setError("");
+    try {
+      if (action === "approve") await request(`/store/orders/${id}/approve`, token, { method: "POST" });
+      if (action === "pay") {
+        const payment = await request<{ id: string }>(`/store/orders/${id}/payments`, token, { method: "POST", body: JSON.stringify({ provider: "manual" }) });
+        await request(`/store/payments/${payment.id}/confirm`, token, { method: "POST" });
+      }
+      if (action === "fulfill") await request(`/store/orders/${id}/fulfill`, token, { method: "POST" });
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : "تغییر وضعیت سفارش ناموفق بود"); }
+  }
+
   async function createRecord(event: React.FormEvent) {
     event.preventDefault(); if (tab === "dashboard") return;
     setError("");
@@ -175,7 +195,7 @@ function App() {
             {fields.map(field => <label key={field.name}>{field.label}<input type={field.type || "text"} value={form[field.name] || ""} required={field.required} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} /></label>)}
             <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setFormOpen(false)}>انصراف</button><button className="primary-button">ذخیره اطلاعات</button></div>
           </form>}
-          {loading ? <Empty text="در حال دریافت اطلاعات..." /> : rows.length ? <div className="table-wrap"><table><thead><tr>{resource[tab].columns.map(c => <th key={c[0]}>{c[1]}</th>)}</tr></thead><tbody>{rows.map((row, i) => <tr key={String(row.id || i)}>{resource[tab].columns.map(([key]) => <td key={key}>{formatValue(row[key])}</td>)}</tr>)}</tbody></table></div> : <Empty text="هنوز موردی ثبت نشده است. برای شروع از «ثبت مورد جدید» استفاده کنید." />}
+          {loading ? <Empty text="در حال دریافت اطلاعات..." /> : rows.length ? <div className="table-wrap"><table><thead><tr>{resource[tab].columns.map(c => <th key={c[0]}>{c[1]}</th>)}{tab === "storeOrders" && <th>عملیات</th>}</tr></thead><tbody>{rows.map((row, i) => <tr key={String(row.id || i)}>{resource[tab].columns.map(([key]) => <td key={key}>{formatValue(row[key])}</td>)}{tab === "storeOrders" && <td className="row-actions">{row.status === "pending_review" && <button className="mini-action" onClick={() => void runOrderAction(row, "approve")}>تأیید سفارش</button>}{row.status === "awaiting_payment" && <button className="mini-action" onClick={() => void runOrderAction(row, "pay")}>تأیید دستی پرداخت</button>}{row.status === "paid" && <button className="mini-action" onClick={() => void runOrderAction(row, "fulfill")}>تکمیل سفارش</button>}</td>}</tr>)}</tbody></table></div> : <Empty text="هنوز موردی ثبت نشده است. برای شروع از «ثبت مورد جدید» استفاده کنید." />}
         </article>}
         <div className="footer-note"><span>AVANO PANEL · 0.2.0</span><span>کنترل دسترسی سمت سرور و جداسازی داده‌ها بر اساس برند</span></div>
       </div>
