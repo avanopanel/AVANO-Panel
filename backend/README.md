@@ -24,9 +24,14 @@ Open `http://127.0.0.1:8000/docs`. Obtain a token at `POST /api/v1/auth/token` u
 - `POST /api/v1/auth/token`, `GET /api/v1/auth/me`
 - `GET/POST /api/v1/brands` (creation is super-admin only)
 - `GET/POST /api/v1/nodes`
+- `GET/POST /api/v1/inbounds`
+- `GET/POST /api/v1/admins` (creation is super-admin only)
+- `POST /api/v1/agent/heartbeat`, `GET /api/v1/agent/{agent_id}/inbounds`
 - `GET/POST /api/v1/plans`
 - `GET/POST /api/v1/clients`
 - `GET/POST /api/v1/subscriptions`
+- `GET/POST /api/v1/store/products`, `GET/POST /api/v1/store/orders`
+- Store approval, payment-record creation, manual payment confirmation, and fulfillment actions
 - `GET /health`, `GET /ready`
 
 Brand admins are restricted to their assigned brand. Node agent secrets are Argon2-hashed and never included in API responses. Create operations write audit events.
@@ -39,4 +44,4 @@ python -m pytest -q
 
 ## Limitations
 
-This milestone does not yet provision Xray, deliver subscription links, process payments, or connect Telegram bots. Alembic migrations, pagination, update/delete workflows, refresh-token rotation, rate limiting, and full audit coverage remain to be implemented. Do not use the development SQLite database for production.
+The node agent currently reports heartbeat and polls inbound metadata only; it does not apply Xray configuration. Store payments are manually verified and confirmed; no payment gateway is connected. Subscription URL delivery and Telegram bots are not connected. Alembic migrations, pagination, update/delete workflows, refresh-token rotation, rate limiting, and full audit coverage remain to be implemented. Do not use the development SQLite database for production.
