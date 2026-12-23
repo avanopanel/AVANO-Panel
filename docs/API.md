@@ -17,6 +17,7 @@ Base path: `/api/v1`. Administrator authentication uses short-lived JWT bearer t
 | Store products | GET/POST /store/products | Brand-scoped |
 | Store orders | GET/POST /store/orders | Brand-scoped |
 | Store workflow | POST approve, POST payments, POST payment confirm, POST fulfill | Brand-scoped administrator |
+| Telegram | POST /telegram/{brand_slug} | Per-bot Telegram webhook secret header |
 
 ## Security behavior
 
