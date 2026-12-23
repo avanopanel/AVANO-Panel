@@ -149,7 +149,23 @@ def list_nodes(brand_id: str | None = None, admin: AdminUser = Depends(current_a
         query = query.where(Node.brand_id == admin.brand_id)
     elif brand_id:
         query = query.where(Node.brand_id == brand_id)
-    return list(db.scalars(query))
+    rows = list(db.scalars(query))
+    now = datetime.now(timezone.utc)
+    result = []
+    for row in rows:
+        last_seen = row.last_seen_at
+        if last_seen is None:
+            effective_status = "pending"
+        else:
+            if last_seen.tzinfo is None:
+                last_seen = last_seen.replace(tzinfo=timezone.utc)
+            effective_status = "offline" if (now - last_seen).total_seconds() > 90 else "online"
+        result.append({
+            "id": row.id, "brand_id": row.brand_id, "name": row.name, "address": row.address,
+            "agent_id": row.agent_id, "status": effective_status, "xray_version": row.xray_version,
+            "last_seen_at": row.last_seen_at, "created_at": row.created_at,
+        })
+    return result
 
 
 @app.post("/api/v1/nodes", status_code=201, tags=["nodes"])
