@@ -123,3 +123,7 @@ tr:hover td{background:#15243a}
 .login-submit{height:42px;margin-top:5px}
 .login-card>small{font-size:9px;color:#71829a;text-align:center}
 @media(max-width:720px){.record-form{grid-template-columns:1fr}.heading-actions{flex-wrap:wrap;justify-content:flex-end}.page-heading{align-items:flex-start}.table-panel{padding:12px}}
+
+.row-actions{white-space:nowrap}
+.mini-action{background:#173a53;border:1px solid #2c6283;color:#8bd5ff;border-radius:6px;padding:6px 9px;font-size:9px;cursor:pointer}
+.mini-action:hover{background:#205274}
