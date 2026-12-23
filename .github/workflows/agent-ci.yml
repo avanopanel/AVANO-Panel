@@ -25,3 +25,5 @@ jobs:
           python-version: "3.12"
       - name: Compile agent source
         run: python -m compileall -q node-agent
+      - name: Validate node agent image
+        run: docker build -t avano-agent-ci ./node-agent
