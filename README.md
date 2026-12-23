@@ -24,7 +24,7 @@ The following must not be treated as operational capabilities yet:
 - Production Node Agent command queue and configuration reconciliation.
 - Automatic subscription URL generation, signing, expiry enforcement, and client delivery.
 - Live payment-provider integration and signed webhook verification.
-- Telegram bot workflows for MarzNet and NetPlus.
+- Advanced Telegram workflows, payment notifications, and subscription delivery for MarzNet and NetPlus.
 - Full admin user/role management UI, complete CRUD, advanced filtering, exports, and analytics.
 - Production deployment hardening, monitoring, backup/restore drills, and security review.
 
@@ -37,7 +37,7 @@ The following must not be treated as operational capabilities yet:
 | Database | PostgreSQL, SQLAlchemy, Alembic | Initial schema and migrations |
 | Node agent | Python + HTTPX | Heartbeat and inbound-metadata polling only |
 | Xray integration | Xray local API/gRPC | Not implemented |
-| Telegram | MarzNet + NetPlus adapters | Not implemented |
+| Telegram | FastAPI webhooks for MarzNet + NetPlus | Basic catalog/order commands |
 | Runtime | Docker Compose | API + database baseline |
 
 ## Local backend
@@ -84,7 +84,8 @@ See [security baseline](docs/SECURITY.md), [architecture](docs/ARCHITECTURE.md),
 - [ ] Xray configuration compiler and reconciliation engine
 - [ ] Subscription generation and delivery
 - [ ] Payment provider adapters and webhook verification
-- [ ] Telegram integrations for both brands
+- [x] Separate Telegram webhook endpoints and initial catalog/order commands
+- [ ] Payment notifications, customer support flows, and subscription delivery
 - [ ] Monitoring, backup/restore, hardening, and production acceptance tests
 
 ## License
