@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
@@ -473,3 +473,36 @@ def create_admin(payload: AdminIn, admin: AdminUser = Depends(super_admin), db: 
     db.refresh(row)
     return {"id": row.id, "email": row.email, "full_name": row.full_name, "role": row.role,
             "brand_id": row.brand_id, "is_active": row.is_active, "created_at": row.created_at}
+
+
+class AgentHeartbeatIn(BaseModel):
+    agent_id: str = Field(min_length=8, max_length=80)
+    agent_secret: str = Field(min_length=32, max_length=256)
+    xray_version: str | None = Field(default=None, max_length=40)
+
+
+def authenticate_agent(agent_id: str, agent_secret: str, db: Session) -> Node:
+    node = db.scalar(select(Node).where(Node.agent_id == agent_id))
+    if not node or not hasher.verify(agent_secret, node.agent_secret_hash):
+        raise HTTPException(status_code=401, detail="Invalid node credentials")
+    return node
+
+
+@app.post("/api/v1/agent/heartbeat", tags=["node-agent"])
+def agent_heartbeat(payload: AgentHeartbeatIn, db: Session = Depends(get_db)):
+    node = authenticate_agent(payload.agent_id, payload.agent_secret, db)
+    node.status = "online"
+    node.last_seen_at = datetime.now(timezone.utc)
+    if payload.xray_version:
+        node.xray_version = payload.xray_version
+    db.commit()
+    return {"status": "ok", "node_id": node.id, "next_poll_seconds": 30}
+
+
+@app.get("/api/v1/agent/{agent_id}/inbounds", tags=["node-agent"])
+def agent_inbounds(agent_id: str, x_avano_agent_secret: str = Header(alias="X-AVANO-Agent-Secret"),
+                   db: Session = Depends(get_db)):
+    node = authenticate_agent(agent_id, x_avano_agent_secret, db)
+    rows = db.scalars(select(Inbound).where(Inbound.node_id == node.id, Inbound.is_enabled.is_(True)))
+    return [{"id": row.id, "tag": row.tag, "protocol": row.protocol, "listen_port": row.listen_port,
+             "network": row.network, "security": row.security} for row in rows]
