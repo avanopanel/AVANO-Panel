@@ -277,8 +277,8 @@ class InboundIn(BaseModel):
     tag: str = Field(min_length=2, max_length=80)
     protocol: str = Field(pattern=r"^(vless|vmess|trojan|shadowsocks)$")
     listen_port: int = Field(ge=1, le=65535)
-    network: str = Field(default="tcp", max_length=30)
-    security: str = Field(default="none", max_length=30)
+    network: str = Field(default="tcp", pattern=r"^(tcp|ws|grpc|httpupgrade|xhttp|kcp|quic|domainsocket)$")
+    security: str = Field(default="none", pattern=r"^(none|tls|reality)$")
 
 
 class ProductIn(BaseModel):
