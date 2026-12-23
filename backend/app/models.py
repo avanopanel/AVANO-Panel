@@ -81,7 +81,7 @@ class AuditLog(Base):
 
 class Inbound(Base):
     __tablename__ = "inbounds"
-    __table_args__ = (UniqueConstraint("node_id", "tag", name="uq_inbound_node_tag"),)
+    __table_args__ = (UniqueConstraint("node_id", "tag", name="uq_inbound_node_tag"), UniqueConstraint("node_id", "listen_port", name="uq_inbound_node_port"))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     brand_id: Mapped[str] = mapped_column(ForeignKey("brands.id"), index=True)
     node_id: Mapped[str] = mapped_column(ForeignKey("nodes.id"), index=True)
