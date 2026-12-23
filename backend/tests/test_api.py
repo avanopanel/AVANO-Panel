@@ -76,3 +76,44 @@ def test_brand_scoped_resources_and_node_secret_redaction(client: TestClient):
 def test_authentication_required_for_management(client: TestClient):
     response = client.get("/api/v1/brands")
     assert response.status_code == 401
+
+
+def test_store_requires_review_payment_and_admin_fulfillment(client: TestClient):
+    headers = {"Authorization": f"Bearer {token_for(client)}"}
+    brand = client.post("/api/v1/brands", headers=headers, json={"slug": "netplus", "name": "NetPlus"})
+    brand_id = brand.json()["id"]
+    customer = client.post("/api/v1/clients", headers=headers, json={
+        "brand_id": brand_id, "email": "buyer@example.test", "display_name": "Buyer",
+    }).json()
+    product = client.post("/api/v1/store/products", headers=headers, json={
+        "brand_id": brand_id, "code": "vpn-30", "name": "VPN 30 days",
+        "price_minor": 900, "currency": "EUR", "delivery_type": "manual",
+    }).json()
+    order = client.post("/api/v1/store/orders", headers=headers, json={
+        "brand_id": brand_id, "client_id": customer["id"], "product_id": product["id"], "quantity": 2,
+    })
+    assert order.status_code == 201
+    assert order.json()["status"] == "pending_review"
+    assert order.json()["total_minor"] == 1800
+
+    order_id = order.json()["id"]
+    payment_before_approval = client.post(
+        f"/api/v1/store/orders/{order_id}/payments", headers=headers, json={"provider": "manual"}
+    )
+    assert payment_before_approval.status_code == 409
+
+    approved = client.post(f"/api/v1/store/orders/{order_id}/approve", headers=headers)
+    assert approved.status_code == 200
+    payment = client.post(
+        f"/api/v1/store/orders/{order_id}/payments", headers=headers, json={"provider": "manual"}
+    )
+    assert payment.status_code == 201
+    payment_id = payment.json()["id"]
+
+    confirmed = client.post(f"/api/v1/store/payments/{payment_id}/confirm", headers=headers)
+    assert confirmed.status_code == 200
+    assert confirmed.json()["order_status"] == "paid"
+
+    fulfilled = client.post(f"/api/v1/store/orders/{order_id}/fulfill", headers=headers)
+    assert fulfilled.status_code == 200
+    assert fulfilled.json()["status"] == "fulfilled"
