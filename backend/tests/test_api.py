@@ -136,3 +136,32 @@ def test_super_admin_can_create_brand_scoped_admin(client: TestClient):
     listed = client.get("/api/v1/admins", headers=headers)
     assert listed.status_code == 200
     assert any(item["email"] == "operator@example.test" for item in listed.json())
+
+
+def test_node_agent_authenticates_and_polls_enabled_inbounds(client: TestClient):
+    headers = {"Authorization": f"Bearer {token_for(client)}"}
+    brand = client.post("/api/v1/brands", headers=headers, json={"slug": "agent-brand", "name": "Agent Brand"}).json()
+    node = client.post("/api/v1/nodes", headers=headers, json={
+        "brand_id": brand["id"], "name": "Node One", "address": "198.51.100.10",
+        "agent_id": "agent-node-0001", "agent_secret": "agent-secret-that-is-long-enough-123",
+    }).json()
+    secret = "agent-secret-that-is-long-enough-123"
+    heartbeat = client.post("/api/v1/agent/heartbeat", json={
+        "agent_id": "agent-node-0001", "agent_secret": secret, "xray_version": "25.12.1",
+    })
+    assert heartbeat.status_code == 200
+    assert heartbeat.json()["node_id"] == node["id"]
+
+    inbound = client.post("/api/v1/inbounds", headers=headers, json={
+        "brand_id": brand["id"], "node_id": node["id"], "tag": "vless-main",
+        "protocol": "vless", "listen_port": 443, "network": "tcp", "security": "tls",
+    })
+    assert inbound.status_code == 201
+    polled = client.get("/api/v1/agent/agent-node-0001/inbounds",
+                        headers={"X-AVANO-Agent-Secret": secret})
+    assert polled.status_code == 200
+    assert polled.json()[0]["tag"] == "vless-main"
+
+    rejected = client.get("/api/v1/agent/agent-node-0001/inbounds",
+                          headers={"X-AVANO-Agent-Secret": "wrong-secret"})
+    assert rejected.status_code == 401
