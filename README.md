@@ -14,7 +14,7 @@ AVANO is independently developed. It is not a PasarGuard fork. The repository is
 - Initial APIs for brands, nodes, inbounds, plans, clients, and subscriptions.
 - Store product and order lifecycle: review, approval, pending payment, manual payment confirmation, and fulfillment.
 - Audit events for key create and state-transition operations.
-- Docker Compose for API + PostgreSQL.
+- Docker Compose for the React/Nginx frontend, FastAPI API, and PostgreSQL.
 - GitHub Actions for backend tests, frontend build, and migration checks.
 
 ## Not implemented yet
