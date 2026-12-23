@@ -1,9 +1,11 @@
-# Telegram Integrations
+# Telegram integrations
 
-AVANO will integrate two separate bot identities:
-- MarzNet
-- NetPlus
+The FastAPI control plane exposes separate webhook endpoints for the MarzNet and NetPlus bots. Configure bot tokens and webhook secrets independently using the environment variables documented in [TELEGRAM.md](../docs/TELEGRAM.md).
 
-Bot tokens and webhook secrets must be stored outside Git and configured independently per brand. Both adapters should call shared backend services; business data and permissions remain scoped by `brand_id`.
+Initial command support:
+- `/start` and `/help`
+- `/catalog` with inline product selection
+- `/myorders`
+- Product selection creates a brand-scoped order awaiting administrator review.
 
-No real bot tokens or provider credentials belong in this repository. Bot webhook authentication, replay protection, rate limiting, and audit behavior must be implemented before production use.
+No real tokens are committed. Payment links, payment-provider callbacks, customer support workflows, and subscription/file delivery remain unimplemented.
