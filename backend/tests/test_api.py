@@ -165,3 +165,16 @@ def test_node_agent_authenticates_and_polls_enabled_inbounds(client: TestClient)
     rejected = client.get("/api/v1/agent/agent-node-0001/inbounds",
                           headers={"X-AVANO-Agent-Secret": "wrong-secret"})
     assert rejected.status_code == 401
+
+
+def test_audit_logs_are_brand_scoped(client: TestClient):
+    headers = {"Authorization": f"Bearer {token_for(client)}"}
+    brand = client.post("/api/v1/brands", headers=headers, json={"slug": "audit-scope", "name": "Audit Scope"}).json()
+    brand_id = brand["id"]
+    client.post("/api/v1/plans", headers=headers, json={
+        "brand_id": brand_id, "code": "audit-plan", "name": "Audit Plan",
+        "duration_days": 7, "traffic_limit_bytes": 1000000, "price_minor": 100, "currency": "EUR",
+    })
+    logs = client.get(f"/api/v1/audit-logs?brand_id={brand_id}", headers=headers)
+    assert logs.status_code == 200
+    assert any(item["action"] == "plan.created" for item in logs.json())
