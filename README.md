@@ -21,7 +21,7 @@ AVANO is independently developed. It is not a PasarGuard fork. The repository is
 
 The following must not be treated as operational capabilities yet:
 - Xray configuration generation, application, rollback, and live traffic synchronization.
-- Production Node Agent enrollment, authenticated heartbeat, command queue, and reconciliation.
+- Production Node Agent command queue and configuration reconciliation.
 - Automatic subscription URL generation, signing, expiry enforcement, and client delivery.
 - Live payment-provider integration and signed webhook verification.
 - Telegram bot workflows for MarzNet and NetPlus.
@@ -35,7 +35,7 @@ The following must not be treated as operational capabilities yet:
 | Frontend | React, TypeScript, Vite | Initial authenticated UI |
 | Control plane | FastAPI | Initial APIs implemented |
 | Database | PostgreSQL, SQLAlchemy, Alembic | Initial schema and migrations |
-| Node agent | Planned Python service | Not implemented |
+| Node agent | Python + HTTPX | Heartbeat and inbound-metadata polling only |
 | Xray integration | Xray local API/gRPC | Not implemented |
 | Telegram | MarzNet + NetPlus adapters | Not implemented |
 | Runtime | Docker Compose | API + database baseline |
@@ -77,8 +77,10 @@ See [security baseline](docs/SECURITY.md), [architecture](docs/ARCHITECTURE.md),
 - [x] Store order review/payment/fulfillment state machine (manual payment verification)
 - [x] Authenticated frontend baseline
 - [x] Docker Compose and initial Alembic migration foundation
+- [x] Admin provisioning API and initial management UI
 - [ ] Admin user/role management and complete CRUD
-- [ ] Node Agent protocol, enrollment, and secure heartbeat
+- [x] Initial node-agent authentication, heartbeat, and inbound-metadata polling
+- [ ] Agent command queue, config compiler, and reconciliation
 - [ ] Xray configuration compiler and reconciliation engine
 - [ ] Subscription generation and delivery
 - [ ] Payment provider adapters and webhook verification
