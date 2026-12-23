@@ -183,6 +183,8 @@ def test_audit_logs_are_brand_scoped(client: TestClient):
 def test_telegram_webhook_checks_secret_and_handles_start(client: TestClient, monkeypatch):
     from app import main as api
 
+    headers = {"Authorization": f"Bearer {token_for(client)}"}
+    client.post("/api/v1/brands", headers=headers, json={"slug": "marznet", "name": "MarzNet"})
     monkeypatch.setattr(api.settings, "marznet_bot_token", "test-token")
     monkeypatch.setattr(api.settings, "marznet_webhook_secret", "webhook-secret-for-tests")
     calls = []
