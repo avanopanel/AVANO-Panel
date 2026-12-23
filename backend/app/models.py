@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from uuid import uuid4
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 def utcnow():
@@ -42,7 +42,7 @@ class Plan(Base):
     code: Mapped[str] = mapped_column(String(50))
     name: Mapped[str] = mapped_column(String(120))
     duration_days: Mapped[int] = mapped_column(Integer)
-    traffic_limit_bytes: Mapped[int] = mapped_column(Integer)
+    traffic_limit_bytes: Mapped[int] = mapped_column(BigInteger)
     price_minor: Mapped[int] = mapped_column(Integer, default=0)
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -65,7 +65,7 @@ class Subscription(Base):
     status: Mapped[str] = mapped_column(String(20), default="pending")
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    used_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    used_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 class AuditLog(Base):
     __tablename__ = "audit_logs"
@@ -102,7 +102,7 @@ class StoreProduct(Base):
     code: Mapped[str] = mapped_column(String(60))
     name: Mapped[str] = mapped_column(String(140))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    price_minor: Mapped[int] = mapped_column(Integer)
+    price_minor: Mapped[int] = mapped_column(BigInteger)
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
     delivery_type: Mapped[str] = mapped_column(String(30), default="manual")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -116,7 +116,7 @@ class StoreOrder(Base):
     client_id: Mapped[str] = mapped_column(ForeignKey("clients.id"), index=True)
     product_id: Mapped[str] = mapped_column(ForeignKey("store_products.id"))
     quantity: Mapped[int] = mapped_column(Integer, default=1)
-    total_minor: Mapped[int] = mapped_column(Integer)
+    total_minor: Mapped[int] = mapped_column(BigInteger)
     currency: Mapped[str] = mapped_column(String(3))
     status: Mapped[str] = mapped_column(String(40), default="pending_review")
     admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -130,7 +130,7 @@ class StorePayment(Base):
     order_id: Mapped[str] = mapped_column(ForeignKey("store_orders.id"), index=True)
     provider: Mapped[str] = mapped_column(String(60), default="manual")
     provider_reference: Mapped[str | None] = mapped_column(String(160), nullable=True)
-    amount_minor: Mapped[int] = mapped_column(Integer)
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
     currency: Mapped[str] = mapped_column(String(3))
     status: Mapped[str] = mapped_column(String(20), default="pending")
     confirmed_by: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id"), nullable=True)
