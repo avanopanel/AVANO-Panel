@@ -1,5 +1,8 @@
 from datetime import datetime, timedelta, timezone
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+import secrets
+
+import httpx
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
@@ -538,3 +541,134 @@ def list_audit_logs(
     elif brand_id:
         query = query.where(AuditLog.brand_id == brand_id)
     return list(db.scalars(query))
+
+
+async def telegram_api_call(token: str, method: str, payload: dict):
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        response = await client.post(f"https://api.telegram.org/bot{token}/{method}", json=payload)
+        response.raise_for_status()
+        result = response.json()
+        if not result.get("ok"):
+            raise HTTPException(status_code=502, detail="Telegram API rejected the request")
+        return result.get("result")
+
+
+def telegram_client(db: Session, brand_id: str, telegram_user: dict) -> Client:
+    telegram_id = str(telegram_user.get("id", ""))
+    if not telegram_id:
+        raise HTTPException(status_code=400, detail="Telegram user ID is missing")
+    row = db.scalar(select(Client).where(Client.brand_id == brand_id, Client.telegram_id == telegram_id))
+    if row:
+        return row
+    first = telegram_user.get("first_name", "Telegram")
+    last = telegram_user.get("last_name", "")
+    display_name = f"{first} {last}".strip()[:120]
+    row = Client(
+        brand_id=brand_id,
+        email=f"telegram-{telegram_id}@telegram.invalid",
+        display_name=display_name or f"Telegram {telegram_id}",
+        telegram_id=telegram_id,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+@app.post("/api/v1/telegram/{brand_slug}", tags=["telegram"])
+async def telegram_webhook(
+    brand_slug: str,
+    request: Request,
+    secret_header: str | None = Header(default=None, alias="X-Telegram-Bot-Api-Secret-Token"),
+    db: Session = Depends(get_db),
+):
+    bot_config = {
+        "marznet": (settings.marznet_bot_token, settings.marznet_webhook_secret),
+        "netplus": (settings.netplus_bot_token, settings.netplus_webhook_secret),
+    }
+    if brand_slug not in bot_config:
+        raise HTTPException(status_code=404, detail="Unknown Telegram brand")
+    token, expected_secret = bot_config[brand_slug]
+    if not token or not expected_secret:
+        raise HTTPException(status_code=503, detail="Telegram bot is not configured")
+    if not secret_header or not secrets.compare_digest(secret_header, expected_secret):
+        raise HTTPException(status_code=403, detail="Invalid Telegram webhook secret")
+
+    brand = db.scalar(select(Brand).where(Brand.slug == brand_slug, Brand.is_active.is_(True)))
+    if not brand:
+        raise HTTPException(status_code=404, detail="Brand not found")
+
+    update = await request.json()
+    message = update.get("message") or {}
+    callback = update.get("callback_query") or {}
+    telegram_user = message.get("from") or callback.get("from") or {}
+    chat_id = (message.get("chat") or {}).get("id") or ((callback.get("message") or {}).get("chat") or {}).get("id")
+    if not chat_id or not telegram_user.get("id"):
+        return {"ok": True, "ignored": True}
+
+    if callback:
+        data = str(callback.get("data", ""))
+        if data.startswith("buy:"):
+            product_id = data[4:]
+            product = db.get(StoreProduct, product_id)
+            if not product or product.brand_id != brand.id or not product.is_active:
+                await telegram_api_call(token, "answerCallbackQuery", {
+                    "callback_query_id": callback.get("id"), "text": "محصول در دسترس نیست.",
+                    "show_alert": True,
+                })
+                return {"ok": True}
+            customer = telegram_client(db, brand.id, telegram_user)
+            order = StoreOrder(
+                brand_id=brand.id, client_id=customer.id, product_id=product.id, quantity=1,
+                total_minor=product.price_minor, currency=product.currency, status="pending_review",
+            )
+            db.add(order)
+            db.commit()
+            await telegram_api_call(token, "answerCallbackQuery", {
+                "callback_query_id": callback.get("id"), "text": "درخواست سفارش ثبت شد.",
+            })
+            await telegram_api_call(token, "sendMessage", {
+                "chat_id": chat_id,
+                "text": f"سفارش «{product.name}» ثبت شد. پس از بررسی مدیر، وضعیت پرداخت به شما اعلام می‌شود.",
+            })
+        else:
+            await telegram_api_call(token, "answerCallbackQuery", {"callback_query_id": callback.get("id")})
+        return {"ok": True}
+
+    text_value = str(message.get("text", "")).strip()
+    command = text_value.split()[0].split("@")[0].lower() if text_value else ""
+    if command in ("/start", "/help"):
+        await telegram_api_call(token, "sendMessage", {
+            "chat_id": chat_id,
+            "text": f"به فروشگاه {brand.name} خوش آمدید.\n/catalog مشاهده محصولات\n/myorders مشاهده سفارش‌ها",
+        })
+    elif command == "/catalog":
+        products = list(db.scalars(select(StoreProduct).where(
+            StoreProduct.brand_id == brand.id, StoreProduct.is_active.is_(True)
+        ).order_by(StoreProduct.name).limit(30)))
+        if not products:
+            await telegram_api_call(token, "sendMessage", {"chat_id": chat_id, "text": "در حال حاضر محصول فعالی وجود ندارد."})
+        else:
+            keyboard = [[{"text": f"{p.name} · {p.price_minor} {p.currency}", "callback_data": f"buy:{p.id}"}] for p in products]
+            await telegram_api_call(token, "sendMessage", {
+                "chat_id": chat_id, "text": "برای ثبت درخواست، محصول موردنظر را انتخاب کنید:",
+                "reply_markup": {"inline_keyboard": keyboard},
+            })
+    elif command == "/myorders":
+        customer = db.scalar(select(Client).where(
+            Client.brand_id == brand.id, Client.telegram_id == str(telegram_user["id"])
+        ))
+        orders = list(db.scalars(select(StoreOrder).where(
+            StoreOrder.brand_id == brand.id, StoreOrder.client_id == customer.id
+        ).order_by(StoreOrder.created_at.desc()).limit(5))) if customer else []
+        if not orders:
+            answer = "هنوز سفارشی برای حساب شما ثبت نشده است."
+        else:
+            answer = "آخرین سفارش‌های شما:\n" + "\n".join(
+                f"• {row.id[:8]} — {row.status} — {row.total_minor} {row.currency}" for row in orders
+            )
+        await telegram_api_call(token, "sendMessage", {"chat_id": chat_id, "text": answer})
+    else:
+        await telegram_api_call(token, "sendMessage", {
+            "chat_id": chat_id, "text": "دستور نامعتبر است. از /catalog یا /myorders استفاده کنید.",
+        })
+    return {"ok": True}
