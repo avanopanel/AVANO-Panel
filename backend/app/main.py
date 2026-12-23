@@ -506,3 +506,19 @@ def agent_inbounds(agent_id: str, x_avano_agent_secret: str = Header(alias="X-AV
     rows = db.scalars(select(Inbound).where(Inbound.node_id == node.id, Inbound.is_enabled.is_(True)))
     return [{"id": row.id, "tag": row.tag, "protocol": row.protocol, "listen_port": row.listen_port,
              "network": row.network, "security": row.security} for row in rows]
+
+
+@app.get("/api/v1/audit-logs", tags=["audit"])
+def list_audit_logs(
+    brand_id: str | None = None,
+    limit: int = 100,
+    admin: AdminUser = Depends(current_admin),
+    db: Session = Depends(get_db),
+):
+    limit = min(max(limit, 1), 200)
+    query = select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit)
+    if admin.role != "super_admin":
+        query = query.where(AuditLog.brand_id == admin.brand_id)
+    elif brand_id:
+        query = query.where(AuditLog.brand_id == brand_id)
+    return list(db.scalars(query))
