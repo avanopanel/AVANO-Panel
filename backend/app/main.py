@@ -10,7 +10,7 @@ import jwt
 
 from app.config import settings
 from app.db import Base, engine, get_db
-from app.models import AdminUser, AuditLog, Brand, Client, Node, Plan, Subscription
+from app.models import AdminUser, AuditLog, Brand, Client, Inbound, Node, Plan, StoreOrder, StorePayment, StoreProduct, Subscription
 from app.security import create_access_token, decode_access_token, verify_password
 
 app = FastAPI(title=settings.app_name, version="0.2.0",
@@ -250,6 +250,187 @@ def create_subscription(payload: SubscriptionIn, admin: AdminUser = Depends(curr
     db.add(row)
     db.flush()
     audit(db, admin, "subscription.created", "subscription", row.id, row.brand_id)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+class InboundIn(BaseModel):
+    brand_id: str
+    node_id: str
+    tag: str = Field(min_length=2, max_length=80)
+    protocol: str = Field(pattern=r"^(vless|vmess|trojan|shadowsocks)$")
+    listen_port: int = Field(ge=1, le=65535)
+    network: str = Field(default="tcp", max_length=30)
+    security: str = Field(default="none", max_length=30)
+
+
+class ProductIn(BaseModel):
+    brand_id: str
+    code: str = Field(min_length=2, max_length=60)
+    name: str = Field(min_length=2, max_length=140)
+    description: str | None = None
+    price_minor: int = Field(ge=0)
+    currency: str = Field(default="EUR", min_length=3, max_length=3)
+    delivery_type: str = Field(default="manual", pattern=r"^(manual|subscription)$")
+
+
+class OrderIn(BaseModel):
+    brand_id: str
+    client_id: str
+    product_id: str
+    quantity: int = Field(default=1, ge=1, le=1000)
+
+
+class PaymentIn(BaseModel):
+    provider: str = Field(default="manual", min_length=2, max_length=60)
+    provider_reference: str | None = Field(default=None, max_length=160)
+
+
+@app.get("/api/v1/inbounds", tags=["inbounds"])
+def list_inbounds(brand_id: str | None = None, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    query = select(Inbound).order_by(Inbound.created_at.desc())
+    if admin.role != "super_admin":
+        query = query.where(Inbound.brand_id == admin.brand_id)
+    elif brand_id:
+        query = query.where(Inbound.brand_id == brand_id)
+    return list(db.scalars(query))
+
+
+@app.post("/api/v1/inbounds", status_code=201, tags=["inbounds"])
+def create_inbound(payload: InboundIn, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    check_brand(payload.brand_id, admin)
+    node = db.get(Node, payload.node_id)
+    if not node or node.brand_id != payload.brand_id:
+        raise HTTPException(status_code=404, detail="Node not found in this brand")
+    if db.scalar(select(Inbound).where(Inbound.node_id == payload.node_id, Inbound.tag == payload.tag)):
+        raise HTTPException(status_code=409, detail="Inbound tag already exists on this node")
+    row = Inbound(**payload.model_dump())
+    db.add(row)
+    db.flush()
+    audit(db, admin, "inbound.created", "inbound", row.id, row.brand_id)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@app.get("/api/v1/store/products", tags=["store"])
+def list_store_products(brand_id: str | None = None, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    query = select(StoreProduct).order_by(StoreProduct.name)
+    if admin.role != "super_admin":
+        query = query.where(StoreProduct.brand_id == admin.brand_id)
+    elif brand_id:
+        query = query.where(StoreProduct.brand_id == brand_id)
+    return list(db.scalars(query))
+
+
+@app.post("/api/v1/store/products", status_code=201, tags=["store"])
+def create_store_product(payload: ProductIn, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    check_brand(payload.brand_id, admin)
+    if not db.get(Brand, payload.brand_id):
+        raise HTTPException(status_code=404, detail="Brand not found")
+    if db.scalar(select(StoreProduct).where(StoreProduct.brand_id == payload.brand_id, StoreProduct.code == payload.code)):
+        raise HTTPException(status_code=409, detail="Product code already exists in this brand")
+    row = StoreProduct(**payload.model_dump())
+    db.add(row)
+    db.flush()
+    audit(db, admin, "store_product.created", "store_product", row.id, row.brand_id)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@app.get("/api/v1/store/orders", tags=["store"])
+def list_store_orders(brand_id: str | None = None, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    query = select(StoreOrder).order_by(StoreOrder.created_at.desc())
+    if admin.role != "super_admin":
+        query = query.where(StoreOrder.brand_id == admin.brand_id)
+    elif brand_id:
+        query = query.where(StoreOrder.brand_id == brand_id)
+    return list(db.scalars(query))
+
+
+@app.post("/api/v1/store/orders", status_code=201, tags=["store"])
+def create_store_order(payload: OrderIn, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    check_brand(payload.brand_id, admin)
+    client = db.get(Client, payload.client_id)
+    product = db.get(StoreProduct, payload.product_id)
+    if not client or not product or client.brand_id != payload.brand_id or product.brand_id != payload.brand_id or not product.is_active:
+        raise HTTPException(status_code=404, detail="Active client or product not found in this brand")
+    row = StoreOrder(brand_id=payload.brand_id, client_id=client.id, product_id=product.id,
+                     quantity=payload.quantity, total_minor=product.price_minor * payload.quantity,
+                     currency=product.currency, status="pending_review")
+    db.add(row)
+    db.flush()
+    audit(db, admin, "store_order.created", "store_order", row.id, row.brand_id)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@app.post("/api/v1/store/orders/{order_id}/approve", tags=["store"])
+def approve_store_order(order_id: str, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    row = db.get(StoreOrder, order_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Order not found")
+    check_brand(row.brand_id, admin)
+    if row.status != "pending_review":
+        raise HTTPException(status_code=409, detail="Order is not awaiting review")
+    row.status = "awaiting_payment"
+    audit(db, admin, "store_order.approved", "store_order", row.id, row.brand_id)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@app.post("/api/v1/store/orders/{order_id}/payments", status_code=201, tags=["store"])
+def create_store_payment(order_id: str, payload: PaymentIn, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    row = db.get(StoreOrder, order_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Order not found")
+    check_brand(row.brand_id, admin)
+    if row.status != "awaiting_payment":
+        raise HTTPException(status_code=409, detail="Order must be approved before payment")
+    payment = StorePayment(order_id=row.id, provider=payload.provider,
+                           provider_reference=payload.provider_reference,
+                           amount_minor=row.total_minor, currency=row.currency, status="pending")
+    db.add(payment)
+    db.flush()
+    audit(db, admin, "store_payment.created", "store_payment", payment.id, row.brand_id)
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+
+@app.post("/api/v1/store/payments/{payment_id}/confirm", tags=["store"])
+def confirm_store_payment(payment_id: str, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    payment = db.get(StorePayment, payment_id)
+    if not payment:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    order = db.get(StoreOrder, payment.order_id)
+    check_brand(order.brand_id, admin)
+    if payment.status != "pending" or order.status != "awaiting_payment":
+        raise HTTPException(status_code=409, detail="Payment or order is not confirmable")
+    payment.status = "confirmed"
+    payment.confirmed_by = admin.id
+    payment.confirmed_at = datetime.now(timezone.utc)
+    order.status = "paid"
+    audit(db, admin, "store_payment.confirmed", "store_payment", payment.id, order.brand_id)
+    db.commit()
+    db.refresh(payment)
+    return {"payment": payment, "order_status": order.status}
+
+
+@app.post("/api/v1/store/orders/{order_id}/fulfill", tags=["store"])
+def fulfill_store_order(order_id: str, admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    row = db.get(StoreOrder, order_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Order not found")
+    check_brand(row.brand_id, admin)
+    if row.status != "paid":
+        raise HTTPException(status_code=409, detail="Only paid orders can be fulfilled")
+    row.status = "fulfilled"
+    audit(db, admin, "store_order.fulfilled", "store_order", row.id, row.brand_id)
     db.commit()
     db.refresh(row)
     return row
