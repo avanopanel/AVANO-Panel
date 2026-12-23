@@ -178,3 +178,28 @@ def test_audit_logs_are_brand_scoped(client: TestClient):
     logs = client.get(f"/api/v1/audit-logs?brand_id={brand_id}", headers=headers)
     assert logs.status_code == 200
     assert any(item["action"] == "plan.created" for item in logs.json())
+
+
+def test_telegram_webhook_checks_secret_and_handles_start(client: TestClient, monkeypatch):
+    from app import main as api
+
+    monkeypatch.setattr(api.settings, "marznet_bot_token", "test-token")
+    monkeypatch.setattr(api.settings, "marznet_webhook_secret", "webhook-secret-for-tests")
+    calls = []
+
+    async def fake_telegram_call(token, method, payload):
+        calls.append((token, method, payload))
+        return {"message_id": 1}
+
+    monkeypatch.setattr(api, "telegram_api_call", fake_telegram_call)
+    update = {"message": {"chat": {"id": 12345}, "from": {"id": 12345, "first_name": "Test"}, "text": "/start"}}
+
+    denied = client.post("/api/v1/telegram/marznet", json=update,
+                         headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"})
+    assert denied.status_code == 403
+
+    accepted = client.post("/api/v1/telegram/marznet", json=update,
+                           headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-secret-for-tests"})
+    assert accepted.status_code == 200
+    assert calls[0][0] == "test-token"
+    assert calls[0][1] == "sendMessage"
