@@ -7,7 +7,7 @@ import {
 type Admin = { id: string; email: string; full_name: string; role: string; brand_id: string | null };
 type Brand = { id: string; slug: string; name: string };
 type Row = Record<string, unknown>;
-type Tab = "dashboard" | "brands" | "nodes" | "plans" | "clients" | "subscriptions" | "inbounds" | "storeProducts" | "storeOrders";
+type Tab = "dashboard" | "brands" | "nodes" | "plans" | "clients" | "subscriptions" | "inbounds" | "storeProducts" | "storeOrders" | "admins";
 
 const API = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "") + "/api/v1";
 const navigation: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -20,6 +20,7 @@ const navigation: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "inbounds", label: "این‌باندها", icon: RadioTower },
   { id: "storeProducts", label: "محصولات فروشگاه", icon: Boxes },
   { id: "storeOrders", label: "سفارش‌های فروشگاه", icon: Wallet },
+  { id: "admins", label: "مدیران سامانه", icon: ShieldCheck },
 ];
 
 const resource: Record<Exclude<Tab, "dashboard">, { endpoint: string; title: string; columns: [string, string][]; fields: { name: string; label: string; type?: string; required?: boolean }[] }> = {
@@ -31,6 +32,7 @@ const resource: Record<Exclude<Tab, "dashboard">, { endpoint: string; title: str
   inbounds: { endpoint: "inbounds", title: "مدیریت این‌باندها", columns: [["tag", "Tag"], ["protocol", "پروتکل"], ["listen_port", "پورت"], ["network", "Network"], ["security", "Security"]], fields: [{ name: "node_id", label: "Node ID", required: true }, { name: "tag", label: "Inbound Tag", required: true }, { name: "protocol", label: "پروتکل (vless/vmess/trojan/shadowsocks)", required: true }, { name: "listen_port", label: "پورت", type: "number", required: true }, { name: "network", label: "Network", required: true }, { name: "security", label: "Security", required: true }] },
   storeProducts: { endpoint: "store/products", title: "محصولات فروشگاه", columns: [["name", "محصول"], ["code", "کد"], ["price_minor", "قیمت خرد"], ["currency", "ارز"], ["delivery_type", "تحویل"]], fields: [{ name: "code", label: "کد محصول", required: true }, { name: "name", label: "نام محصول", required: true }, { name: "description", label: "توضیحات" }, { name: "price_minor", label: "قیمت خرد", type: "number", required: true }, { name: "currency", label: "ارز", required: true }, { name: "delivery_type", label: "نوع تحویل (manual/subscription)", required: true }] },
   storeOrders: { endpoint: "store/orders", title: "سفارش‌های فروشگاه", columns: [["id", "شناسه سفارش"], ["client_id", "کاربر"], ["product_id", "محصول"], ["quantity", "تعداد"], ["total_minor", "مبلغ خرد"], ["status", "وضعیت"]], fields: [{ name: "client_id", label: "Client ID", required: true }, { name: "product_id", label: "Product ID", required: true }, { name: "quantity", label: "تعداد", type: "number", required: true }] },
+  admins: { endpoint: "admins", title: "مدیریت مدیران", columns: [["full_name", "نام مدیر"], ["email", "ایمیل"], ["role", "نقش"], ["brand_id", "شناسه برند"], ["is_active", "وضعیت"]], fields: [{ name: "email", label: "ایمیل", type: "email", required: true }, { name: "full_name", label: "نام کامل", required: true }, { name: "password", label: "گذرواژه (حداقل ۱۴ کاراکتر)", type: "password", required: true }, { name: "role", label: "نقش (brand_admin/support)", required: true }] },
 };
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
@@ -168,7 +170,7 @@ function App() {
         {brands.map(b => <option value={b.id} key={b.id}>{b.name}</option>)}
       </select>
       <div className="nav-label">مدیریت</div>
-      <nav>{navigation.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? "nav-item active" : "nav-item"} onClick={() => { setTab(id); setFormOpen(false); }}><Icon size={18} /><span>{label}</span></button>)}</nav>
+      <nav>{navigation.filter(item => item.id !== "admins" || admin.role === "super_admin").map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? "nav-item active" : "nav-item"} onClick={() => { setTab(id); setFormOpen(false); }}><Icon size={18} /><span>{label}</span></button>)}</nav>
       <div className="nav-label lower-label">سیستم</div>
       <div className="nav-item"><ShieldCheck size={18} /><span>{admin.role}</span></div>
       <button className="nav-item" onClick={signOut}><LogOut size={18} /><span>خروج امن</span></button>
