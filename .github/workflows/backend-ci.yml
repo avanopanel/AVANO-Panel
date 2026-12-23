@@ -38,3 +38,5 @@ jobs:
         env:
           AVANO_DATABASE_URL: sqlite:///./avano-ci.db
         run: python -m alembic -c alembic.ini upgrade head
+      - name: Validate backend container build
+        run: docker build -t avano-api-ci ./backend
