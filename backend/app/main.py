@@ -434,3 +434,42 @@ def fulfill_store_order(order_id: str, admin: AdminUser = Depends(current_admin)
     db.commit()
     db.refresh(row)
     return row
+
+
+class AdminIn(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=14, max_length=256)
+    role: str = Field(default="brand_admin", pattern=r"^(brand_admin|support)$")
+    brand_id: str
+
+
+@app.get("/api/v1/admins", tags=["administrators"])
+def list_admins(admin: AdminUser = Depends(current_admin), db: Session = Depends(get_db)):
+    query = select(AdminUser).order_by(AdminUser.created_at.desc())
+    if admin.role != "super_admin":
+        query = query.where(AdminUser.brand_id == admin.brand_id)
+    rows = db.scalars(query)
+    return [{"id": row.id, "email": row.email, "full_name": row.full_name, "role": row.role,
+             "brand_id": row.brand_id, "is_active": row.is_active, "created_at": row.created_at}
+            for row in rows]
+
+
+@app.post("/api/v1/admins", status_code=201, tags=["administrators"])
+def create_admin(payload: AdminIn, admin: AdminUser = Depends(super_admin), db: Session = Depends(get_db)):
+    email = payload.email.strip().lower()
+    if "@" not in email or "." not in email.rsplit("@", 1)[-1]:
+        raise HTTPException(status_code=422, detail="Invalid email address")
+    if not db.get(Brand, payload.brand_id):
+        raise HTTPException(status_code=404, detail="Brand not found")
+    if db.scalar(select(AdminUser).where(AdminUser.email == email)):
+        raise HTTPException(status_code=409, detail="Administrator email already exists")
+    row = AdminUser(email=email, full_name=payload.full_name, password_hash=hasher.hash(payload.password),
+                    role=payload.role, brand_id=payload.brand_id)
+    db.add(row)
+    db.flush()
+    audit(db, admin, "admin.created", "admin", row.id, row.brand_id)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "email": row.email, "full_name": row.full_name, "role": row.role,
+            "brand_id": row.brand_id, "is_active": row.is_active, "created_at": row.created_at}
