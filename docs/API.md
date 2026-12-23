@@ -7,6 +7,7 @@ Base path: `/api/v1`. Administrator authentication uses short-lived JWT bearer t
 | Authentication | POST /auth/token, GET /auth/me | Token issuance; authenticated profile |
 | Brands | GET/POST /brands | Read own brand; super-admin lists all and creates |
 | Administrators | GET/POST /admins | Super-admin creates brand-scoped administrators |
+| Audit | GET /audit-logs | Brand-scoped event history |
 | Nodes | GET/POST /nodes | Brand-scoped |
 | Node agent | POST /agent/heartbeat, GET /agent/{agent_id}/inbounds | Unique node ID + Argon2-verified shared secret |
 | Inbounds | GET/POST /inbounds | Brand-scoped; node must belong to same brand |
