@@ -117,3 +117,22 @@ def test_store_requires_review_payment_and_admin_fulfillment(client: TestClient)
     fulfilled = client.post(f"/api/v1/store/orders/{order_id}/fulfill", headers=headers)
     assert fulfilled.status_code == 200
     assert fulfilled.json()["status"] == "fulfilled"
+
+
+def test_super_admin_can_create_brand_scoped_admin(client: TestClient):
+    headers = {"Authorization": f"Bearer {token_for(client)}"}
+    brand = client.post("/api/v1/brands", headers=headers, json={"slug": "marznet-admins", "name": "MarzNet Admins"})
+    brand_id = brand.json()["id"]
+    created = client.post("/api/v1/admins", headers=headers, json={
+        "email": "operator@example.test", "full_name": "Brand Operator",
+        "password": "another-long-password-123", "role": "brand_admin", "brand_id": brand_id,
+    })
+    assert created.status_code == 201
+    assert created.json()["role"] == "brand_admin"
+    assert created.json()["brand_id"] == brand_id
+    assert "password" not in created.text
+    assert "password_hash" not in created.text
+
+    listed = client.get("/api/v1/admins", headers=headers)
+    assert listed.status_code == 200
+    assert any(item["email"] == "operator@example.test" for item in listed.json())
