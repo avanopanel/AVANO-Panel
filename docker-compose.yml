@@ -34,6 +34,18 @@ services:
         condition: service_healthy
     networks: [internal]
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_started
+    networks: [internal]
+
 volumes:
   avano-postgres:
 
